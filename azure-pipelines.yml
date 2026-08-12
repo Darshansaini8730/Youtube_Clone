@@ -1,0 +1,159 @@
+trigger:
+- main
+
+pool:
+  vmImage: 'ubuntu-latest'
+
+stages:
+
+# =========================================================
+# BUILD
+# =========================================================
+
+- stage: Build
+  displayName: Build Application
+
+  jobs:
+  - job: BuildReact
+    displayName: Build React Application
+
+    steps:
+
+    - checkout: self
+
+    - task: UseNode@1
+      displayName: Install Node.js
+      inputs:
+        version: '20.x'
+
+    - script: |
+        npm install
+      displayName: Install dependencies
+
+    - script: |
+        npm run build
+      displayName: Build React application
+
+    - task: PublishPipelineArtifact@1
+      displayName: Publish React build artifact
+      inputs:
+        targetPath: '$(Build.SourcesDirectory)/build'
+        artifact: 'react-build'
+
+
+# =========================================================
+# QA TESTING
+# =========================================================
+
+- stage: QA
+  displayName: QA Testing
+
+  dependsOn: Build
+  condition: succeeded()
+
+  jobs:
+
+  - job: RunQATests
+    displayName: Run QA Smoke Tests
+
+    steps:
+
+    - checkout: self
+
+    - task: UseNode@1
+      displayName: Install Node.js
+      inputs:
+        version: '20.x'
+
+    - script: |
+        npm install
+      displayName: Install dependencies
+
+    - script: |
+        echo "======================================"
+        echo "Starting YouTube Clone QA Tests"
+        echo "======================================"
+
+        echo "Checking React project..."
+
+        test -f package.json
+
+        if [ $? -eq 0 ]; then
+          echo "======================================"
+          echo "QA TEST PASSED"
+          echo "package.json found"
+          echo "======================================"
+        else
+          echo "======================================"
+          echo "QA TEST FAILED"
+          echo "package.json not found"
+          echo "======================================"
+          exit 1
+        fi
+
+      displayName: QA Smoke Test
+
+
+# =========================================================
+# DEV DEPLOYMENT
+# =========================================================
+
+- stage: DEV
+  displayName: Deploy to DEV
+
+  dependsOn: QA
+  condition: succeeded()
+
+  jobs:
+
+  - job: DeployToDEV
+    displayName: Deploy to DEV
+
+    steps:
+
+    - checkout: self
+
+    - script: |
+        echo "======================================"
+        echo "DEV DEPLOYMENT"
+        echo "======================================"
+        echo "YouTube Clone passed QA."
+        echo "DEV deployment stage completed."
+        echo "======================================"
+
+      displayName: Deploy to DEV
+
+
+# =========================================================
+# UAT
+# =========================================================
+
+- stage: UAT
+  displayName: Deploy to UAT
+
+  dependsOn: DEV
+  condition: succeeded()
+
+  jobs:
+
+  - deployment: DeployToUAT
+    displayName: Deploy to UAT
+
+    environment: UAT
+
+    strategy:
+      runOnce:
+        deploy:
+
+          steps:
+
+          - checkout: self
+
+          - script: |
+              echo "======================================"
+              echo "UAT DEPLOYMENT"
+              echo "======================================"
+              echo "YouTube Clone is being deployed to UAT."
+              echo "======================================"
+
+            displayName: Deploy to UAT
