@@ -1,162 +1,149 @@
 trigger:
-- main
+  - main
 
 pr:
-- main
+  - main
 
 pool:
-  vmImage: 'ubuntu-latest'
-
-stages:
+  name: "Youtube_Clone-EC2-Pool"
 
 # =========================================================
 # BUILD
 # =========================================================
 
-- stage: Build
-  displayName: Build Application
+stages:
+  - stage: Build
+    displayName: Build Application
 
-  jobs:
-  - job: BuildReact
-    displayName: Build React Application
+    jobs:
+      - job: BuildReact
+        displayName: Build React Application
 
-    steps:
+        steps:
+          - checkout: self
 
-    - checkout: self
+          - task: UseNode@1
+            displayName: Install Node.js
+            inputs:
+              version: "20.x"
 
-    - task: UseNode@1
-      displayName: Install Node.js
-      inputs:
-        version: '20.x'
+          - script: |
+              echo "Running on AWS EC2"
+              uname -a
+              node --version
+              npm --version
+            displayName: Verify EC2 Agent
 
-    - script: |
-        npm install
-      displayName: Install dependencies
+          - script: |
+              npm install
+            displayName: Install dependencies
 
-    - script: |
-        npm run build
-      displayName: Build React application
+          - script: |
+              npm run build
+            displayName: Build React application
 
-    - task: PublishPipelineArtifact@1
-      displayName: Publish React build artifact
-      inputs:
-        targetPath: '$(Build.SourcesDirectory)/build'
-        artifact: 'react-build'
+          - task: PublishPipelineArtifact@1
+            displayName: Publish React build artifact
+            inputs:
+              targetPath: "$(Build.SourcesDirectory)/build"
+              artifact: "react-build"
 
+  # =========================================================
+  # QA TESTING
+  # =========================================================
 
-# =========================================================
-# QA TESTING
-# =========================================================
+  - stage: QA
+    displayName: QA Testing
 
-- stage: QA
-  displayName: QA Testing
+    dependsOn: Build
+    condition: succeeded()
 
-  dependsOn: Build
-  condition: succeeded()
+    jobs:
+      - job: RunQATests
+        displayName: Run QA Smoke Tests
 
-  jobs:
+        steps:
+          - checkout: self
 
-  - job: RunQATests
-    displayName: Run QA Smoke Tests
+          - task: UseNode@1
+            displayName: Install Node.js
+            inputs:
+              version: "20.x"
 
-    steps:
+          - script: |
+              npm install
+            displayName: Install dependencies
 
-    - checkout: self
+          - script: |
+              echo "======================================"
+              echo "Starting YouTube Clone QA Tests"
+              echo "======================================"
 
-    - task: UseNode@1
-      displayName: Install Node.js
-      inputs:
-        version: '20.x'
+              if [ -f package.json ]; then
+                echo "QA TEST PASSED"
+                echo "package.json found"
+              else
+                echo "QA TEST FAILED"
+                echo "package.json not found"
+                exit 1
+              fi
 
-    - script: |
-        npm install
-      displayName: Install dependencies
+            displayName: QA Smoke Test
 
-    - script: |
-        echo "======================================"
-        echo "Starting YouTube Clone QA Tests"
-        echo "======================================"
+  # =========================================================
+  # DEV DEPLOYMENT
+  # =========================================================
 
-        echo "Checking React project..."
-
-        test -f package.json
-
-        if [ $? -eq 0 ]; then
-          echo "======================================"
-          echo "QA TEST PASSED"
-          echo "package.json found"
-          echo "======================================"
-        else
-          echo "======================================"
-          echo "QA TEST FAILED"
-          echo "package.json not found"
-          echo "======================================"
-          exit 1
-        fi
-
-      displayName: QA Smoke Test
-
-
-# =========================================================
-# DEV DEPLOYMENT
-# =========================================================
-
-- stage: DEV
-  displayName: Deploy to DEV
-
-  dependsOn: QA
-  condition: succeeded()
-
-  jobs:
-
-  - job: DeployToDEV
+  - stage: DEV
     displayName: Deploy to DEV
 
-    steps:
+    dependsOn: QA
+    condition: succeeded()
 
-    - checkout: self
+    jobs:
+      - job: DeployToDEV
+        displayName: Deploy to DEV
 
-    - script: |
-        echo "======================================"
-        echo "DEV DEPLOYMENT"
-        echo "======================================"
-        echo "YouTube Clone passed QA."
-        echo "DEV deployment stage completed."
-        echo "======================================"
-
-      displayName: Deploy to DEV
-
-
-# =========================================================
-# UAT
-# =========================================================
-
-- stage: UAT
-  displayName: Deploy to UAT
-
-  dependsOn: DEV
-  condition: succeeded()
-
-  jobs:
-
-  - deployment: DeployToUAT
-    displayName: Deploy to UAT
-
-    environment: UAT
-
-    strategy:
-      runOnce:
-        deploy:
-
-          steps:
-
+        steps:
           - checkout: self
 
           - script: |
               echo "======================================"
-              echo "UAT DEPLOYMENT"
+              echo "DEV DEPLOYMENT"
               echo "======================================"
-              echo "YouTube Clone is being deployed to UAT."
+              echo "YouTube Clone passed QA."
+              echo "DEV deployment stage completed."
               echo "======================================"
 
-            displayName: Deploy to UAT
+            displayName: Deploy to DEV
+
+  # =========================================================
+  # UAT
+  # =========================================================
+
+  - stage: UAT
+    displayName: Deploy to UAT
+
+    dependsOn: DEV
+    condition: succeeded()
+
+    jobs:
+      - deployment: DeployToUAT
+        displayName: Deploy to UAT
+
+        environment: UAT
+
+        strategy:
+          runOnce:
+            deploy:
+              steps:
+                - checkout: self
+
+                - script: |
+                    echo "======================================"
+                    echo "UAT DEPLOYMENT"
+                    echo "======================================"
+                    echo "YouTube Clone is being deployed to UAT."
+                    echo "======================================"
+
+                  displayName: Deploy to UAT
