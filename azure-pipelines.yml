@@ -12,6 +12,7 @@ pool:
 # =========================================================
 
 stages:
+
   - stage: Build
     displayName: Build Application
 
@@ -47,6 +48,7 @@ stages:
             inputs:
               targetPath: "$(Build.SourcesDirectory)/build"
               artifact: "react-build"
+
 
   # =========================================================
   # QA TESTING
@@ -87,8 +89,8 @@ stages:
                 echo "package.json not found"
                 exit 1
               fi
-
             displayName: QA Smoke Test
+
 
   # =========================================================
   # DEV DEPLOYMENT
@@ -101,21 +103,41 @@ stages:
     condition: succeeded()
 
     jobs:
-      - job: DeployToDEV
+      - job: DeployDEV
         displayName: Deploy to DEV
 
         steps:
           - checkout: self
 
-          - script: |
-              echo "======================================"
-              echo "DEV DEPLOYMENT"
-              echo "======================================"
-              echo "YouTube Clone passed QA."
-              echo "DEV deployment stage completed."
-              echo "======================================"
+          - download: current
+            artifact: react-build
+            displayName: Download React build
 
-            displayName: Deploy to DEV
+          - script: |
+              echo "================================"
+              echo "DEPLOYING YOUTUBE CLONE TO DEV"
+              echo "================================"
+
+              rm -rf /home/ec2-user/dev-app
+              mkdir -p /home/ec2-user/dev-app
+
+              cp -r "$(Pipeline.Workspace)/react-build/"* /home/ec2-user/dev-app/
+
+              echo "React build copied to DEV server."
+
+              pkill -f "serve -s /home/ec2-user/dev-app" || true
+
+              nohup npx --yes serve -s /home/ec2-user/dev-app -l 3000 > /home/ec2-user/dev-server.log 2>&1 &
+
+              sleep 5
+
+              echo "================================"
+              echo "DEV DEPLOYMENT COMPLETED"
+              echo "================================"
+
+              curl -I http://localhost:3000
+            displayName: Deploy React App to DEV
+
 
   # =========================================================
   # UAT
@@ -145,5 +167,4 @@ stages:
                     echo "======================================"
                     echo "YouTube Clone is being deployed to UAT."
                     echo "======================================"
-
                   displayName: Deploy to UAT
